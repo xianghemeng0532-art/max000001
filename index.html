@@ -1,0 +1,1325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Claude vs Codex — 3D Spatial</title>
+    <style>
+        :root {
+            --claude: #d97706;
+            --claude-glow: #f59e0b;
+            --codex: #2563eb;
+            --codex-glow: #3b82f6;
+            --bg: #0a0a0c;
+            --surface: rgba(20,20,24,0.85);
+            --text: #f0f0f2;
+            --text-secondary: #98989d;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+            overflow-x: hidden;
+            perspective: 1200px;
+        }
+
+        /* ============ Three.js Canvas ============ */
+        #bgCanvas {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        /* ============ Content Wrapper ============ */
+        .content {
+            position: relative;
+            z-index: 1;
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 0 24px 80px;
+        }
+
+        /* ============ Hero ============ */
+        .hero {
+            text-align: center;
+            padding: 140px 24px 100px;
+            position: relative;
+            transform-style: preserve-3d;
+        }
+        .hero h1 {
+            font-size: 72px;
+            font-weight: 800;
+            letter-spacing: -0.03em;
+            background: linear-gradient(135deg, var(--claude-glow) 0%, #fbbf24 30%, #60a5fa 60%, var(--codex-glow) 100%);
+            background-size: 300% 300%;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            animation: shimmer 6s ease-in-out infinite alternate;
+            transform: translateZ(60px);
+            text-shadow: none;
+            filter: drop-shadow(0 0 40px rgba(255,255,255,0.08));
+        }
+        @keyframes shimmer {
+            0% { background-position: 0% 50%; }
+            100% { background-position: 100% 50%; }
+        }
+        .hero .vs-divider {
+            display: block;
+            font-size: 16px;
+            font-weight: 600;
+            letter-spacing: 0.2em;
+            color: rgba(255,255,255,0.25);
+            margin: 16px 0;
+            transform: translateZ(30px);
+        }
+        .hero .subtitle {
+            font-size: 21px;
+            color: var(--text-secondary);
+            font-weight: 500;
+            transform: translateZ(20px);
+        }
+        .hero .date {
+            font-size: 14px;
+            color: rgba(255,255,255,0.2);
+            margin-top: 12px;
+            transform: translateZ(15px);
+        }
+
+        /* ============ Section Titles ============ */
+        .section-title {
+            font-size: 28px;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+            margin: 80px 0 32px;
+            text-align: center;
+            color: rgba(255,255,255,0.65);
+            transform: translateZ(20px);
+            position: relative;
+        }
+        .section-title::after {
+            content: '';
+            display: block;
+            width: 40px;
+            height: 2px;
+            background: linear-gradient(90deg, var(--claude), var(--codex));
+            margin: 12px auto 0;
+            border-radius: 1px;
+        }
+
+        /* ============ 3D Tilt Card Base ============ */
+        .tilt-card {
+            transform-style: preserve-3d;
+            transition: transform 0.1s ease-out;
+            will-change: transform;
+            cursor: default;
+        }
+
+        /* ============ Overview Cards ============ */
+        .overview-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 32px;
+            margin-bottom: 32px;
+            perspective: 1000px;
+        }
+        .overview-card {
+            background: var(--surface);
+            backdrop-filter: blur(40px);
+            -webkit-backdrop-filter: blur(40px);
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 24px;
+            padding: 44px 36px;
+            transform-style: preserve-3d;
+            transition: transform 0.15s ease-out, box-shadow 0.15s ease-out;
+            will-change: transform;
+            cursor: default;
+            position: relative;
+            overflow: hidden;
+        }
+        .overview-card::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 24px;
+            opacity: 0;
+            transition: opacity 0.4s ease;
+            pointer-events: none;
+            z-index: 0;
+        }
+        .overview-card.claude::before {
+            background: radial-gradient(ellipse at 30% 30%, rgba(217,119,6,0.12), transparent 60%);
+        }
+        .overview-card.codex::before {
+            background: radial-gradient(ellipse at 30% 30%, rgba(37,99,235,0.12), transparent 60%);
+        }
+        .overview-card:hover::before { opacity: 1; }
+        .overview-card > * { position: relative; z-index: 1; }
+
+        .overview-card .card-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            font-weight: 700;
+            color: #fff;
+            margin-bottom: 20px;
+            transform: translateZ(40px);
+            box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+        }
+        .overview-card.claude .card-icon { background: var(--claude); }
+        .overview-card.codex .card-icon { background: var(--codex); }
+
+        .overview-card h3 {
+            font-size: 32px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            margin-bottom: 6px;
+            transform: translateZ(35px);
+        }
+        .overview-card .vendor {
+            font-size: 14px;
+            color: var(--text-secondary);
+            margin-bottom: 28px;
+            transform: translateZ(25px);
+        }
+        .overview-card .meta-row {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            transform: translateZ(20px);
+        }
+        .overview-card .meta-label {
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            color: rgba(255,255,255,0.3);
+            letter-spacing: 0.06em;
+        }
+        .overview-card .meta-value {
+            font-size: 16px;
+            color: rgba(255,255,255,0.75);
+        }
+
+        /* ============ Comparison Table 3D ============ */
+        .table-scene {
+            position: relative;
+            transform-style: preserve-3d;
+            perspective: 1000px;
+        }
+        .table-wrap {
+            background: var(--surface);
+            backdrop-filter: blur(40px);
+            -webkit-backdrop-filter: blur(40px);
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 24px;
+            overflow: hidden;
+            transform: rotateX(2deg);
+            transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+        }
+        .table-wrap:hover { transform: rotateX(0deg) translateY(-4px); }
+        table { width: 100%; border-collapse: collapse; }
+        thead th {
+            font-size: 13px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: rgba(255,255,255,0.3);
+            padding: 18px 24px;
+            text-align: left;
+            border-bottom: 1px solid rgba(255,255,255,0.06);
+        }
+        thead th:first-child { width: 28%; }
+        tbody td {
+            padding: 15px 24px;
+            font-size: 14px;
+            border-bottom: 1px solid rgba(255,255,255,0.03);
+            transition: all 0.25s ease;
+            color: rgba(255,255,255,0.6);
+        }
+        tbody tr {
+            transition: background 0.2s ease, transform 0.3s ease;
+        }
+        tbody tr:hover {
+            background: rgba(255,255,255,0.03);
+            transform: translateZ(10px);
+        }
+        tbody tr:last-child td { border-bottom: none; }
+        .winner { color: rgba(255,255,255,0.9); font-weight: 600; }
+        .tag {
+            display: inline-block;
+            font-size: 10px;
+            font-weight: 600;
+            padding: 3px 10px;
+            border-radius: 20px;
+            margin-left: 8px;
+            letter-spacing: 0.02em;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        tbody tr:hover .tag { transform: scale(1.1); }
+        .tag-claude {
+            background: rgba(217,119,6,0.2);
+            color: var(--claude-glow);
+            border: 1px solid rgba(217,119,6,0.25);
+        }
+        .tag-codex {
+            background: rgba(37,99,235,0.2);
+            color: var(--codex-glow);
+            border: 1px solid rgba(37,99,235,0.25);
+        }
+
+        /* ============ Strength Cards ============ */
+        .strength-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 32px;
+        }
+        .strength-card {
+            background: var(--surface);
+            backdrop-filter: blur(40px);
+            -webkit-backdrop-filter: blur(40px);
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 24px;
+            padding: 36px;
+            transform-style: preserve-3d;
+            transition: transform 0.15s ease-out, box-shadow 0.15s ease-out;
+            will-change: transform;
+        }
+        .strength-card .card-header {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            margin-bottom: 24px;
+            transform: translateZ(30px);
+        }
+        .strength-card .card-header .icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            font-weight: 700;
+            color: #fff;
+        }
+        .strength-card.claude .icon { background: var(--claude); }
+        .strength-card.codex .icon { background: var(--codex); }
+        .strength-card .card-header h3 {
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+        }
+        .strength-card ul { list-style: none; transform: translateZ(20px); }
+        .strength-card li {
+            padding: 9px 0;
+            font-size: 14px;
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            color: rgba(255,255,255,0.65);
+            transition: color 0.2s ease, transform 0.2s ease;
+        }
+        .strength-card li:hover { color: #fff; transform: translateX(4px); }
+        .strength-card li::before {
+            content: '';
+            display: inline-block;
+            width: 5px;
+            height: 5px;
+            border-radius: 50%;
+            margin-top: 8px;
+            flex-shrink: 0;
+            transition: transform 0.2s ease;
+        }
+        .strength-card li:hover::before { transform: scale(2); }
+        .strength-card.claude li::before { background: var(--claude-glow); }
+        .strength-card.codex li::before { background: var(--codex-glow); }
+
+        .weakness {
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid rgba(255,255,255,0.06);
+            transform: translateZ(15px);
+        }
+        .weakness .weak-title {
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            color: rgba(255,255,255,0.2);
+            letter-spacing: 0.06em;
+            margin-bottom: 8px;
+        }
+        .weakness li { color: rgba(255,255,255,0.35); font-size: 13px; }
+        .weakness li:hover { color: rgba(255,255,255,0.55); }
+        .weakness li::before { opacity: 0.3; }
+
+        /* ============ Scenario Cards ============ */
+        .scenario-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 18px;
+        }
+        .scenario-item {
+            background: var(--surface);
+            backdrop-filter: blur(40px);
+            -webkit-backdrop-filter: blur(40px);
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 16px;
+            padding: 22px 28px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transform-style: preserve-3d;
+            transition: transform 0.15s ease-out, box-shadow 0.15s ease-out;
+            will-change: transform;
+        }
+        .scenario-item .scenario-name {
+            font-size: 15px;
+            font-weight: 500;
+            color: rgba(255,255,255,0.7);
+        }
+        .scenario-item .rec {
+            font-size: 12px;
+            font-weight: 600;
+            padding: 5px 14px;
+            border-radius: 20px;
+            letter-spacing: 0.02em;
+        }
+        .rec-claude {
+            background: rgba(217,119,6,0.15);
+            color: var(--claude-glow);
+            border: 1px solid rgba(217,119,6,0.2);
+        }
+        .rec-codex {
+            background: rgba(37,99,235,0.15);
+            color: var(--codex-glow);
+            border: 1px solid rgba(37,99,235,0.2);
+        }
+
+        /* ============ Conclusion ============ */
+        .conclusion {
+            background: var(--surface);
+            backdrop-filter: blur(40px);
+            -webkit-backdrop-filter: blur(40px);
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 24px;
+            padding: 48px 40px;
+            text-align: center;
+            margin-top: 32px;
+            transform-style: preserve-3d;
+            transition: transform 0.15s ease-out;
+            will-change: transform;
+        }
+        .conclusion p {
+            font-size: 18px;
+            font-weight: 500;
+            letter-spacing: -0.01em;
+            line-height: 1.8;
+            color: rgba(255,255,255,0.65);
+            transform: translateZ(20px);
+        }
+        .conclusion strong { color: #fff; }
+
+        /* ============ Floating accent lines ============ */
+        .accent-line {
+            position: fixed;
+            pointer-events: none;
+            z-index: 0;
+            opacity: 0.08;
+            border-radius: 2px;
+        }
+
+        /* ============ Footer ============ */
+        footer {
+            text-align: center;
+            padding: 32px;
+            font-size: 13px;
+            color: rgba(255,255,255,0.12);
+            position: relative;
+            z-index: 1;
+        }
+
+        /* ============ Click Ripple ============ */
+        .ripple {
+            position: fixed;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 9998;
+            animation: rippleOut 1s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes rippleOut {
+            0% { width: 0; height: 0; opacity: 1; border-width: 2px; }
+            100% { width: 400px; height: 400px; opacity: 0; border-width: 0.5px; }
+        }
+        .click-spark {
+            position: fixed;
+            pointer-events: none;
+            z-index: 9998;
+            width: 4px;
+            height: 4px;
+            border-radius: 50%;
+            animation: sparkFly 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes sparkFly {
+            0% { transform: translate(0, 0) scale(1); opacity: 1; }
+            100% { transform: translate(var(--dx), var(--dy)) scale(0); opacity: 0; }
+        }
+        .cursor-glow {
+            position: fixed;
+            pointer-events: none;
+            z-index: 9999;
+            width: 300px;
+            height: 300px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(255,255,255,0.03) 0%, transparent 70%);
+            transform: translate(-50%, -50%);
+            display: none;
+        }
+
+        @media (max-width: 768px) {
+            .hero h1 { font-size: 40px; }
+            .overview-grid, .strength-grid, .scenario-grid { grid-template-columns: 1fr; }
+            .hero { padding: 80px 16px 60px; }
+            .section-title { font-size: 22px; margin: 50px 0 24px; }
+            .table-wrap { transform: none; }
+            .table-wrap:hover { transform: none; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- Three.js Background -->
+<canvas id="bgCanvas"></canvas>
+
+<!-- Cursor Glow -->
+<div class="cursor-glow" id="cursorGlow"></div>
+
+<div class="content">
+
+    <!-- Hero -->
+    <header class="hero tilt-card" data-tilt-max="12" data-tilt-speed="400">
+        <h1>Claude vs Codex</h1>
+        <span class="vs-divider">VERSUS</span>
+        <p class="subtitle">AI 编程助手的两种哲学</p>
+        <p class="date">2026 年 5 月</p>
+    </header>
+
+    <!-- Overview Cards -->
+    <section>
+        <div class="overview-grid">
+            <div class="overview-card claude tilt-card" data-tilt-max="18" data-tilt-speed="500">
+                <div class="card-icon">C</div>
+                <h3 style="color: var(--claude-glow);">Claude</h3>
+                <div class="vendor">Anthropic · Claude Code</div>
+                <div class="meta-row">
+                    <div>
+                        <div class="meta-label">定位</div>
+                        <div class="meta-value">通用 LLM + 终端驱动编程智能体</div>
+                    </div>
+                    <div>
+                        <div class="meta-label">交互方式</div>
+                        <div class="meta-value">CLI 终端 · IDE 扩展 · 对话式</div>
+                    </div>
+                    <div>
+                        <div class="meta-label">产品形态</div>
+                        <div class="meta-value">自主执行任务的 AI 智能体</div>
+                    </div>
+                </div>
+            </div>
+            <div class="overview-card codex tilt-card" data-tilt-max="18" data-tilt-speed="500">
+                <div class="card-icon">X</div>
+                <h3 style="color: var(--codex-glow);">Codex</h3>
+                <div class="vendor">OpenAI · GitHub Copilot</div>
+                <div class="meta-row">
+                    <div>
+                        <div class="meta-label">定位</div>
+                        <div class="meta-value">专注代码生成与补全的专业模型</div>
+                    </div>
+                    <div>
+                        <div class="meta-label">交互方式</div>
+                        <div class="meta-value">IDE 插件 · API · 实时内联补全</div>
+                    </div>
+                    <div>
+                        <div class="meta-label">产品形态</div>
+                        <div class="meta-value">实时辅助编程的代码伴侣</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Feature Comparison Table -->
+    <section>
+        <h2 class="section-title">功能对比</h2>
+        <div class="table-scene tilt-card" data-tilt-max="8" data-tilt-speed="600">
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>维度</th>
+                            <th>Claude</th>
+                            <th>Codex</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>自主任务执行</td>
+                            <td class="winner">独立完成多步骤任务 <span class="tag tag-claude">优势</span></td>
+                            <td>仅提供建议，不能自主执行</td>
+                        </tr>
+                        <tr>
+                            <td>实时代码补全</td>
+                            <td>对话式，非逐行补全</td>
+                            <td class="winner">幽灵文本即时补全 <span class="tag tag-codex">优势</span></td>
+                        </tr>
+                        <tr>
+                            <td>上下文窗口</td>
+                            <td class="winner">200K tokens <span class="tag tag-claude">优势</span></td>
+                            <td>取决于模型版本，通常较小</td>
+                        </tr>
+                        <tr>
+                            <td>命令行操作</td>
+                            <td class="winner">Shell、Git、文件操作 <span class="tag tag-claude">优势</span></td>
+                            <td>不支持</td>
+                        </tr>
+                        <tr>
+                            <td>架构设计能力</td>
+                            <td class="winner">Plan Mode 先规划后编码 <span class="tag tag-claude">优势</span></td>
+                            <td>基础代码建议</td>
+                        </tr>
+                        <tr>
+                            <td>代码审查</td>
+                            <td class="winner">专业安全审查 & PR Review <span class="tag tag-claude">优势</span></td>
+                            <td>基础代码质量检查</td>
+                        </tr>
+                        <tr>
+                            <td>多模态输入</td>
+                            <td class="winner">PDF、图片、截图 <span class="tag tag-claude">优势</span></td>
+                            <td>仅文本</td>
+                        </tr>
+                        <tr>
+                            <td>IDE 集成深度</td>
+                            <td>VS Code / JetBrains 扩展</td>
+                            <td class="winner">深度原生集成 <span class="tag tag-codex">优势</span></td>
+                        </tr>
+                        <tr>
+                            <td>计费模式</td>
+                            <td>按 API Token 计费</td>
+                            <td class="winner">固定月费 ($10-19) <span class="tag tag-codex">优势</span></td>
+                        </tr>
+                        <tr>
+                            <td>生态成熟度</td>
+                            <td>较新，社区增长快</td>
+                            <td class="winner">上线早，社区庞大 <span class="tag tag-codex">优势</span></td>
+                        </tr>
+                        <tr>
+                            <td>安全合规</td>
+                            <td class="winner">Constitutional AI <span class="tag tag-claude">优势</span></td>
+                            <td>标准安全措施</td>
+                        </tr>
+                        <tr>
+                            <td>跨会话记忆</td>
+                            <td class="winner">用户/项目/反馈记忆系统 <span class="tag tag-claude">优势</span></td>
+                            <td>不支持</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- Strengths & Weaknesses -->
+    <section>
+        <h2 class="section-title">优劣势深度分析</h2>
+        <div class="strength-grid">
+            <div class="strength-card claude tilt-card" data-tilt-max="20" data-tilt-speed="450">
+                <div class="card-header">
+                    <div class="icon">C</div>
+                    <h3>Claude 优势</h3>
+                </div>
+                <ul>
+                    <li>自主执行任务：读写文件、运行命令、测试修复全流程</li>
+                    <li>200K 超长上下文：一次性理解整个代码库</li>
+                    <li>智能体工具链：Agent、Plan、Review 等专业模式</li>
+                    <li>安全合规：Constitutional AI，适合企业环境</li>
+                    <li>持久记忆：跨会话保留用户偏好和项目上下文</li>
+                    <li>多模态：可直接理解设计稿、截图、PDF</li>
+                </ul>
+                <div class="weakness">
+                    <div class="weak-title">局限性</div>
+                    <ul>
+                        <li>代码补全速度不如 Copilot 实时</li>
+                        <li>IDE 集成偏对话式，非 inline 补全</li>
+                        <li>按 Token 计费，复杂任务成本较高</li>
+                        <li>相对较新，生态仍在成长</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="strength-card codex tilt-card" data-tilt-max="20" data-tilt-speed="450">
+                <div class="card-header">
+                    <div class="icon">X</div>
+                    <h3>Codex 优势</h3>
+                </div>
+                <ul>
+                    <li>实时内联补全：打字即出建议，极低延迟</li>
+                    <li>IDE 原生体验：幽灵文本，无缝融入工作流</li>
+                    <li>固定定价：月费无忧，高频使用无压力</li>
+                    <li>GitHub 生态：深度整合 PR、Issue、代码上下文</li>
+                    <li>低学习门槛：安装即用，零配置上手</li>
+                    <li>成熟稳定：多年打磨，社区资源丰富</li>
+                </ul>
+                <div class="weakness">
+                    <div class="weak-title">局限性</div>
+                    <ul>
+                        <li>不能自主执行命令或操作文件系统</li>
+                        <li>上下文窗口有限，跨文件分析较弱</li>
+                        <li>架构设计与深层推理不如 Claude</li>
+                        <li>无多模态、无持久记忆能力</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Scenario Recommendations -->
+    <section>
+        <h2 class="section-title">场景推荐</h2>
+        <div class="scenario-grid">
+            <div class="scenario-item tilt-card" data-tilt-max="12" data-tilt-speed="500">
+                <span class="scenario-name">日常编码 · 函数补全</span>
+                <span class="rec rec-codex">推荐 Codex</span>
+            </div>
+            <div class="scenario-item tilt-card" data-tilt-max="12" data-tilt-speed="500">
+                <span class="scenario-name">复杂 Debug · 跨文件重构</span>
+                <span class="rec rec-claude">推荐 Claude</span>
+            </div>
+            <div class="scenario-item tilt-card" data-tilt-max="12" data-tilt-speed="500">
+                <span class="scenario-name">自动化任务 · 端到端执行</span>
+                <span class="rec rec-claude">推荐 Claude</span>
+            </div>
+            <div class="scenario-item tilt-card" data-tilt-max="12" data-tilt-speed="500">
+                <span class="scenario-name">代码审查 · 安全审计</span>
+                <span class="rec rec-claude">推荐 Claude</span>
+            </div>
+            <div class="scenario-item tilt-card" data-tilt-max="12" data-tilt-speed="500">
+                <span class="scenario-name">学习新技术栈 · 探索代码库</span>
+                <span class="rec rec-claude">推荐 Claude</span>
+            </div>
+            <div class="scenario-item tilt-card" data-tilt-max="12" data-tilt-speed="500">
+                <span class="scenario-name">低成本高频使用</span>
+                <span class="rec rec-codex">推荐 Codex</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- Conclusion -->
+    <section>
+        <div class="conclusion tilt-card" data-tilt-max="10" data-tilt-speed="500">
+            <p>
+                两者并非直接竞争，而是<strong>互补关系</strong>。<br>
+                Codex 擅长<strong style="color: var(--codex-glow);">秒级的代码补全</strong>，<br>
+                Claude 擅长<strong style="color: var(--claude-glow);">分钟级的自主任务执行</strong>。<br>
+                最佳实践：<strong>同时使用两者</strong> ——<br>
+                Copilot 做日常补全，Claude Code 做复杂任务与架构设计。
+            </p>
+        </div>
+    </section>
+
+</div>
+
+<footer>
+    Claude vs Codex · AI 编程助手的两种哲学 · 2026
+</footer>
+
+<!-- Three.js -->
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ============ 3D Background Scene ============
+const canvas = document.getElementById('bgCanvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 100);
+camera.position.set(0, 0, 30);
+
+// Lighting
+const ambientLight = new THREE.AmbientLight(0x222233, 2);
+scene.add(ambientLight);
+const pointLight1 = new THREE.PointLight(0xd97706, 30, 60, 1.5);
+pointLight1.position.set(-15, 5, 8);
+scene.add(pointLight1);
+const pointLight2 = new THREE.PointLight(0x2563eb, 30, 60, 1.5);
+pointLight2.position.set(15, -5, 8);
+scene.add(pointLight2);
+
+// Floating particles: Claude (orange/warm) on left, Codex (blue/cool) on right
+const claudeGroup = new THREE.Group();
+const codexGroup = new THREE.Group();
+const centerGroup = new THREE.Group();
+scene.add(claudeGroup);
+scene.add(codexGroup);
+scene.add(centerGroup);
+
+const claudeMaterial = new THREE.MeshStandardMaterial({
+    color: 0xd97706,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.6,
+    roughness: 0.2,
+    metalness: 0.3,
+});
+const codexMaterial = new THREE.MeshStandardMaterial({
+    color: 0x2563eb,
+    emissive: 0x2563eb,
+    emissiveIntensity: 0.6,
+    roughness: 0.2,
+    metalness: 0.3,
+});
+const centerMaterial = new THREE.MeshStandardMaterial({
+    color: 0x888899,
+    emissive: 0x333344,
+    emissiveIntensity: 0.3,
+    roughness: 0.3,
+    metalness: 0.2,
+});
+
+const geometries = [
+    new THREE.IcosahedronGeometry(0.15, 0),
+    new THREE.OctahedronGeometry(0.18, 0),
+    new THREE.TetrahedronGeometry(0.16, 0),
+    new THREE.SphereGeometry(0.1, 8, 8),
+    new THREE.TorusGeometry(0.12, 0.04, 8, 6),
+    new THREE.IcosahedronGeometry(0.2, 1),
+];
+
+// Create particles
+const claudeParticles = [];
+const codexParticles = [];
+const centerParticles = [];
+
+function createParticle(group, material, bounds) {
+    const geo = geometries[Math.floor(Math.random() * geometries.length)];
+    const mesh = new THREE.Mesh(geo, material.clone());
+    mesh.position.set(
+        bounds.x[0] + Math.random() * (bounds.x[1] - bounds.x[0]),
+        bounds.y[0] + Math.random() * (bounds.y[1] - bounds.y[0]),
+        bounds.z[0] + Math.random() * (bounds.z[1] - bounds.z[0])
+    );
+    mesh.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+    mesh.userData = {
+        speed: 0.15 + Math.random() * 0.6,
+        rotSpeed: { x: (Math.random() - 0.5) * 0.02, y: (Math.random() - 0.5) * 0.02, z: (Math.random() - 0.5) * 0.02 },
+        amplitude: 0.3 + Math.random() * 2,
+        phase: Math.random() * Math.PI * 2,
+        baseY: mesh.position.y,
+        bounds,
+    };
+    group.add(mesh);
+    return mesh;
+}
+
+// Claude zone: left side — dense swarm
+for (let i = 0; i < 250; i++) {
+    claudeParticles.push(createParticle(claudeGroup, claudeMaterial, {
+        x: [-22, -2], y: [-14, 14], z: [-10, 4]
+    }));
+}
+
+// Codex zone: right side — dense swarm
+for (let i = 0; i < 250; i++) {
+    codexParticles.push(createParticle(codexGroup, codexMaterial, {
+        x: [2, 22], y: [-14, 14], z: [-10, 4]
+    }));
+}
+
+// Center interaction zone — more particles
+for (let i = 0; i < 120; i++) {
+    centerParticles.push(createParticle(centerGroup, centerMaterial, {
+        x: [-4, 4], y: [-12, 12], z: [-8, 2]
+    }));
+}
+
+// Ambient dust — tiny particles across the whole scene
+const dustGroup = new THREE.Group();
+scene.add(dustGroup);
+const dustParticles = [];
+const dustGeo = new THREE.SphereGeometry(0.04, 4, 4);
+for (let i = 0; i < 300; i++) {
+    const side = Math.random() < 0.33 ? 'claude' : (Math.random() < 0.5 ? 'codex' : 'center');
+    const color = side === 'claude' ? 0xd97706 : (side === 'codex' ? 0x2563eb : 0x888899);
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.3 + Math.random() * 0.4 });
+    const mesh = new THREE.Mesh(dustGeo, mat);
+    mesh.position.set(
+        -22 + Math.random() * 44,
+        -14 + Math.random() * 28,
+        -10 + Math.random() * 14
+    );
+    mesh.userData = {
+        baseX: mesh.position.x,
+        baseY: mesh.position.y,
+        baseZ: mesh.position.z,
+        speed: 0.3 + Math.random() * 0.8,
+        phase: Math.random() * Math.PI * 2,
+        amplitude: 0.4 + Math.random() * 1.5,
+    };
+    dustGroup.add(mesh);
+    dustParticles.push(mesh);
+}
+
+// Orbital ring particles
+const ringGroup = new THREE.Group();
+scene.add(ringGroup);
+const ringParticles = [];
+const ringGeo = new THREE.TorusGeometry(0.08, 0.02, 6, 4);
+for (let i = 0; i < 60; i++) {
+    const isClaude = i < 30;
+    const color = isClaude ? 0xd97706 : 0x2563eb;
+    const mat = new THREE.MeshStandardMaterial({
+        color, emissive: color, emissiveIntensity: 0.7,
+        roughness: 0.15, metalness: 0.5,
+    });
+    const mesh = new THREE.Mesh(ringGeo, mat);
+    mesh.userData = {
+        isClaude,
+        orbitRadius: 3 + Math.random() * 14,
+        orbitSpeed: 0.1 + Math.random() * 0.4,
+        orbitPhase: Math.random() * Math.PI * 2,
+        orbitTilt: (Math.random() - 0.5) * 0.8,
+        baseY: -8 + Math.random() * 16,
+    };
+    ringGroup.add(mesh);
+    ringParticles.push(mesh);
+}
+
+// Floating crystalline structures
+function createAccentCrystal(group, color, pos, scale) {
+    const geo = new THREE.OctahedronGeometry(scale, 0);
+    const mat = new THREE.MeshStandardMaterial({
+        color,
+        emissive: color,
+        emissiveIntensity: 0.8,
+        roughness: 0.1,
+        metalness: 0.5,
+        transparent: true,
+        opacity: 0.5,
+        wireframe: false,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(pos);
+    mesh.userData = {
+        rotSpeed: { x: 0.003, y: 0.005, z: 0.002 },
+        floatAmp: 0.5,
+        floatPhase: Math.random() * Math.PI * 2,
+        baseY: pos.y,
+    };
+    group.add(mesh);
+    return mesh;
+}
+
+const accents = [];
+accents.push(createAccentCrystal(scene, 0xd97706, new THREE.Vector3(-10, 4, -5), 0.6));
+accents.push(createAccentCrystal(scene, 0x2563eb, new THREE.Vector3(10, -3, -5), 0.6));
+accents.push(createAccentCrystal(scene, 0xd97706, new THREE.Vector3(-14, -6, -6), 0.4));
+accents.push(createAccentCrystal(scene, 0x2563eb, new THREE.Vector3(14, 6, -6), 0.4));
+accents.push(createAccentCrystal(scene, 0x8888aa, new THREE.Vector3(0, -1, -7), 0.5));
+accents.push(createAccentCrystal(scene, 0x8888aa, new THREE.Vector3(0, 2, -7), 0.35));
+
+// Connection lines between opposing particles
+const lineMaterial = new THREE.LineBasicMaterial({
+    color: 0x888899,
+    transparent: true,
+    opacity: 0.04,
+    depthWrite: false,
+});
+const lines = [];
+function updateLines() {
+    // Remove old lines
+    lines.forEach(l => scene.remove(l));
+    lines.length = 0;
+
+    // Draw sparse connections between claude and codex particles
+    for (let i = 0; i < claudeParticles.length; i += 6) {
+        for (let j = 0; j < codexParticles.length; j += 6) {
+            const a = claudeParticles[i].position;
+            const b = codexParticles[j].position;
+            const dist = a.distanceTo(b);
+            if (dist < 8) {
+                const geo = new THREE.BufferGeometry().setFromPoints([a, b]);
+                const line = new THREE.Line(geo, lineMaterial.clone());
+                line.material.opacity = 0.04 * (1 - dist / 8);
+                scene.add(line);
+                lines.push(line);
+            }
+        }
+    }
+}
+
+// ============ Click Burst System ============
+const burstGroup = new THREE.Group();
+scene.add(burstGroup);
+const burstParticles = [];
+
+function spawnBurst(worldPos, color, count = 40) {
+    for (let i = 0; i < count; i++) {
+        const geo = geometries[Math.floor(Math.random() * geometries.length)];
+        const mat = new THREE.MeshStandardMaterial({
+            color,
+            emissive: color,
+            emissiveIntensity: 1.2,
+            roughness: 0.1,
+            metalness: 0.2,
+            transparent: true,
+            opacity: 1,
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.copy(worldPos);
+
+        // Random velocity in all directions (spherical)
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.random() * Math.PI;
+        const speed = 0.08 + Math.random() * 0.35;
+        mesh.userData = {
+            vel: new THREE.Vector3(
+                Math.sin(phi) * Math.cos(theta) * speed,
+                Math.sin(phi) * Math.sin(theta) * speed,
+                Math.cos(phi) * speed
+            ),
+            life: 1,
+            decay: 0.006 + Math.random() * 0.025,
+            rotSpeed: new THREE.Vector3(
+                (Math.random() - 0.5) * 0.15,
+                (Math.random() - 0.5) * 0.15,
+                (Math.random() - 0.5) * 0.15
+            ),
+        };
+        burstGroup.add(mesh);
+        burstParticles.push(mesh);
+    }
+
+    // Flash light
+    const flash = new THREE.PointLight(color, 40, 15, 2);
+    flash.position.copy(worldPos);
+    scene.add(flash);
+    flash.userData = { life: 1, decay: 0.04 };
+    // Store for cleanup - use a persistent array
+    if (!window._flashLights) window._flashLights = [];
+    window._flashLights.push(flash);
+}
+
+// ============ Animation ============
+const clock = new THREE.Clock();
+function animate(time) {
+    requestAnimationFrame(animate);
+
+    const t = time * 0.001;
+    const dt = Math.min(clock.getDelta(), 0.1);
+
+    // Animate claude particles
+    claudeParticles.forEach(p => {
+        const u = p.userData;
+        p.position.y = u.baseY + Math.sin(t * u.speed + u.phase) * u.amplitude;
+        p.position.x += Math.sin(t * 0.3 + u.phase) * 0.003;
+        p.rotation.x += u.rotSpeed.x;
+        p.rotation.y += u.rotSpeed.y;
+        p.rotation.z += u.rotSpeed.z;
+
+        if (p.position.x > -2.5 && p.position.x < -1) {
+            p.position.x += (Math.random() - 0.3) * 0.02;
+        }
+    });
+
+    // Animate codex particles
+    codexParticles.forEach(p => {
+        const u = p.userData;
+        p.position.y = u.baseY + Math.cos(t * u.speed + u.phase) * u.amplitude;
+        p.position.x -= Math.sin(t * 0.3 + u.phase) * 0.003;
+        p.rotation.x += u.rotSpeed.x;
+        p.rotation.y += u.rotSpeed.y;
+        p.rotation.z += u.rotSpeed.z;
+
+        if (p.position.x < 2.5 && p.position.x > 1) {
+            p.position.x -= (Math.random() - 0.3) * 0.02;
+        }
+    });
+
+    // Animate center particles
+    centerParticles.forEach(p => {
+        const u = p.userData;
+        p.position.y = u.baseY + Math.sin(t * u.speed * 1.5 + u.phase) * u.amplitude * 1.3;
+        p.position.x += (Math.random() - 0.5) * 0.015;
+        p.rotation.x += u.rotSpeed.x * 1.5;
+        p.rotation.y += u.rotSpeed.y * 1.5;
+        p.rotation.z += u.rotSpeed.z * 1.5;
+    });
+
+    // Animate dust particles
+    dustParticles.forEach(p => {
+        const u = p.userData;
+        p.position.y = u.baseY + Math.sin(t * u.speed + u.phase) * u.amplitude;
+        p.position.x = u.baseX + Math.cos(t * u.speed * 0.7 + u.phase) * u.amplitude * 0.5;
+        p.position.z = u.baseZ + Math.sin(t * u.speed * 0.5 + u.phase) * u.amplitude * 0.4;
+    });
+
+    // Animate ring particles — orbit around center
+    ringParticles.forEach(p => {
+        const u = p.userData;
+        const cx = u.isClaude ? -8 : 8;
+        const angle = t * u.orbitSpeed + u.orbitPhase;
+        p.position.x = cx + Math.cos(angle) * u.orbitRadius;
+        p.position.y = u.baseY + Math.sin(angle * 0.7) * u.orbitTilt * u.orbitRadius;
+        p.position.z = -3 + Math.sin(angle) * u.orbitRadius * 0.4;
+        p.rotation.x += 0.01;
+        p.rotation.y += 0.015;
+    });
+
+    // Animate burst particles
+    for (let i = burstParticles.length - 1; i >= 0; i--) {
+        const p = burstParticles[i];
+        p.position.x += p.userData.vel.x;
+        p.position.y += p.userData.vel.y;
+        p.position.z += p.userData.vel.z;
+        p.rotation.x += p.userData.rotSpeed.x;
+        p.rotation.y += p.userData.rotSpeed.y;
+        p.userData.life -= p.userData.decay;
+        p.material.opacity = Math.max(0, p.userData.life);
+        p.material.emissiveIntensity = p.userData.life * 1.2;
+        p.scale.setScalar(p.userData.life);
+        if (p.userData.life <= 0) {
+            burstGroup.remove(p);
+            p.geometry.dispose();
+            p.material.dispose();
+            burstParticles.splice(i, 1);
+        }
+    }
+
+    // Animate flash lights
+    if (window._flashLights) {
+        for (let i = window._flashLights.length - 1; i >= 0; i--) {
+            const f = window._flashLights[i];
+            f.userData.life -= f.userData.decay;
+            f.intensity = f.userData.life * 40;
+            if (f.userData.life <= 0) {
+                scene.remove(f);
+                window._flashLights.splice(i, 1);
+            }
+        }
+    }
+
+    // Animate accent crystals
+    accents.forEach(a => {
+        const u = a.userData;
+        a.position.y = u.baseY + Math.sin(t * 0.4 + u.floatPhase) * u.floatAmp;
+        a.rotation.x += u.rotSpeed.x;
+        a.rotation.y += u.rotSpeed.y;
+        a.rotation.z += u.rotSpeed.z;
+    });
+
+    // Update connection lines occasionally
+    if (Math.floor(t * 2) !== Math.floor((t - dt) * 2)) {
+        updateLines();
+    }
+
+    // Subtle camera movement based on scroll
+    const scrollY = window.scrollY;
+    const maxScroll = document.body.scrollHeight - window.innerHeight;
+    const scrollRatio = maxScroll > 0 ? scrollY / maxScroll : 0;
+    camera.position.z = 30 - scrollRatio * 8;
+    camera.position.y = -scrollRatio * 3;
+    camera.lookAt(0, 0, 0);
+
+    // Pulse lights
+    pointLight1.intensity = 25 + Math.sin(t * 1.5) * 8;
+    pointLight2.intensity = 25 + Math.cos(t * 1.5) * 8;
+
+    renderer.render(scene, camera);
+}
+
+// Handle resize
+window.addEventListener('resize', () => {
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+});
+
+// Handle mouse for subtle light following
+window.addEventListener('mousemove', (e) => {
+    const mx = (e.clientX / window.innerWidth) * 2 - 1;
+    const my = -(e.clientY / window.innerHeight) * 2 + 1;
+    pointLight1.position.x = -15 + mx * 3;
+    pointLight1.position.y = 5 + my * 3;
+    pointLight2.position.x = 15 + mx * 3;
+    pointLight2.position.y = -5 + my * 3;
+});
+
+// ============ Click Interaction ============
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+
+window.addEventListener('click', (e) => {
+    // --- CSS Ripple ---
+    const ripple = document.createElement('div');
+    ripple.classList.add('ripple');
+    const size = 200 + Math.random() * 200;
+    const isLeft = e.clientX < window.innerWidth / 2;
+    ripple.style.cssText = `
+        left: ${e.clientX}px;
+        top: ${e.clientY}px;
+        width: 0px; height: 0px;
+        margin-left: ${-size / 2}px;
+        margin-top: ${-size / 2}px;
+        border: 2px solid ${isLeft ? 'rgba(217,119,6,0.5)' : 'rgba(37,99,235,0.5)'};
+        box-shadow: 0 0 30px ${isLeft ? 'rgba(217,119,6,0.3)' : 'rgba(37,99,235,0.3)'}, inset 0 0 30px ${isLeft ? 'rgba(217,119,6,0.15)' : 'rgba(37,99,235,0.15)'};
+    `;
+    document.body.appendChild(ripple);
+    setTimeout(() => ripple.remove(), 1000);
+
+    // --- CSS Sparks ---
+    for (let i = 0; i < 12; i++) {
+        const spark = document.createElement('div');
+        spark.classList.add('click-spark');
+        const angle = (Math.PI * 2 / 12) * i + Math.random() * 0.3;
+        const dist = 40 + Math.random() * 80;
+        const sx = Math.cos(angle) * dist;
+        const sy = Math.sin(angle) * dist;
+        spark.style.cssText = `
+            left: ${e.clientX}px;
+            top: ${e.clientY}px;
+            --dx: ${sx}px;
+            --dy: ${sy}px;
+            background: ${isLeft ? '#f59e0b' : '#3b82f6'};
+            box-shadow: 0 0 6px ${isLeft ? '#f59e0b' : '#3b82f6'};
+        `;
+        document.body.appendChild(spark);
+        setTimeout(() => spark.remove(), 800);
+    }
+
+    // --- 3D Burst ---
+    // Convert screen click to 3D world position
+    mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+    mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(mouse, camera);
+    const worldPos = raycaster.ray.at(25, new THREE.Vector3()); // ~z depth of scene
+    worldPos.z = -3; // push into the scene
+
+    const burstColor = isLeft ? 0xd97706 : 0x2563eb;
+    spawnBurst(worldPos, burstColor, 35 + Math.floor(Math.random() * 25));
+
+    // Also spawn a smaller burst on the opposite side for balance
+    const oppositePos = worldPos.clone();
+    oppositePos.x *= -0.7;
+    oppositePos.y += (Math.random() - 0.5) * 4;
+    const oppositeColor = isLeft ? 0x2563eb : 0xd97706;
+    spawnBurst(oppositePos, oppositeColor, 12 + Math.floor(Math.random() * 10));
+});
+
+// Double-click: mega burst
+window.addEventListener('dblclick', (e) => {
+    mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+    mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(mouse, camera);
+    const worldPos = raycaster.ray.at(25, new THREE.Vector3());
+    worldPos.z = -3;
+
+    // Massive burst of both colors
+    spawnBurst(worldPos, 0xd97706, 60);
+    spawnBurst(worldPos.clone().add(new THREE.Vector3(2, 1, 0)), 0x2563eb, 60);
+    spawnBurst(worldPos.clone().add(new THREE.Vector3(-2, -1, 0)), 0x888899, 40);
+
+    // Big CSS ripple
+    const ripple = document.createElement('div');
+    ripple.classList.add('ripple');
+    const size = 500;
+    ripple.style.cssText = `
+        left: ${e.clientX}px; top: ${e.clientY}px;
+        width: 0px; height: 0px;
+        margin-left: ${-size / 2}px; margin-top: ${-size / 2}px;
+        border: 3px solid rgba(255,255,255,0.6);
+        box-shadow: 0 0 60px rgba(255,255,255,0.4), 0 0 120px rgba(217,119,6,0.3), 0 0 120px rgba(37,99,235,0.3);
+    `;
+    document.body.appendChild(ripple);
+    setTimeout(() => ripple.remove(), 1000);
+});
+
+updateLines();
+animate(0);
+
+// ============ 3D Tilt Effect (Apple TV Card Style) ============
+document.querySelectorAll('.tilt-card').forEach(card => {
+    card.addEventListener('mousemove', (e) => {
+        const rect = card.getBoundingClientRect();
+        const x = (e.clientX - rect.left) / rect.width - 0.5;
+        const y = (e.clientY - rect.top) / rect.height - 0.5;
+        const maxTilt = parseFloat(card.dataset.tiltMax) || 15;
+        const rotateX = -y * maxTilt;
+        const rotateY = x * maxTilt;
+        card.style.transform = `rotateX(${rotateX}deg) rotateY(${rotateY}deg) translateZ(10px)`;
+        card.style.boxShadow = `
+            ${-rotateY * 0.5}px ${rotateX * 0.5}px 40px rgba(0,0,0,0.4),
+            0 0 60px rgba(${rotateY > 0 ? '217,119,6' : '37,99,235'},${Math.abs(rotateY) * 0.01})
+        `;
+    });
+    card.addEventListener('mouseleave', () => {
+        card.style.transform = 'rotateX(0deg) rotateY(0deg) translateZ(0px)';
+        card.style.boxShadow = '';
+        card.style.transition = 'transform 0.6s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.6s cubic-bezier(0.16, 1, 0.3, 1)';
+        setTimeout(() => { card.style.transition = 'transform 0.15s ease-out, box-shadow 0.15s ease-out'; }, 600);
+    });
+});
+
+// ============ Cursor Glow ============
+const cursorGlow = document.getElementById('cursorGlow');
+document.addEventListener('mousemove', (e) => {
+    cursorGlow.style.display = 'block';
+    cursorGlow.style.left = e.clientX + 'px';
+    cursorGlow.style.top = e.clientY + 'px';
+});
+document.addEventListener('mouseleave', () => { cursorGlow.style.display = 'none'; });
+
+// ============ Scroll-triggered reveals ============
+const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+        if (entry.isIntersecting) {
+            entry.target.style.opacity = '1';
+            entry.target.style.transform = entry.target.style.transform || 'translateY(0)';
+        }
+    });
+}, { threshold: 0.1 });
+
+document.querySelectorAll('.overview-card, .strength-card, .scenario-item, .conclusion').forEach(el => {
+    el.style.opacity = '0';
+    el.style.transform = 'translateY(30px)';
+    el.style.transition = 'opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1), transform 0.8s cubic-bezier(0.16, 1, 0.3, 1)';
+    observer.observe(el);
+});
+
+// Make first elements visible immediately
+setTimeout(() => {
+    document.querySelectorAll('.overview-card, .strength-card, .scenario-item, .conclusion').forEach(el => {
+        const rect = el.getBoundingClientRect();
+        if (rect.top < window.innerHeight) {
+            el.style.opacity = '1';
+            el.style.transform = 'translateY(0)';
+        }
+    });
+}, 200);
+</script>
+
+</body>
+</html>
